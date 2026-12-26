@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#243b35">
+<title>Paperwork — PDF Editor</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="vendor/pdf-assets.offline.js"></script>
+<script defer src="vendor/pdf.offline.js"></script>
+<script defer src="vendor/pdf.worker.offline.js"></script>
+<script defer src="pdf.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">P</span><div><strong>Paperwork</strong><small>PDF EDITOR</small></div></div>
+  <div class="doc-name"><input id="docName" aria-label="Document name" value="Untitled document" maxlength="100"><span id="saveStatus" role="status">Saving locally…</span></div>
+  <div class="top-actions">
+    <button id="importPdf" class="btn" title="Open PDF files in document tabs"><span aria-hidden="true">↑</span> Import PDF</button>
+    <button id="download" class="btn primary"><span aria-hidden="true">↓</span> Download PDF</button>
+    <button id="more" class="icon-btn" aria-label="More document options" title="More document options">⋯</button>
+    <div id="moreMenu" class="floating-menu" hidden><button id="newDoc">New document tab</button><button id="importIntoCurrent">Insert PDF pages into current tab</button><button id="backup">Save current editable project</button><button id="restore">Open editable project in a tab</button><button id="closedDocs">Closed documents</button></div>
+  </div>
+</header>
+<div class="document-bar" aria-label="Document tabs">
+  <div id="documentTabs" class="document-tabs" role="tablist" aria-label="Open documents"></div>
+  <button id="newTab" class="document-new" title="New document tab" aria-label="New document tab">＋ <span>New</span></button>
+</div>
+<nav class="toolbar" aria-label="Editing tools">
+  <div class="tool-group mobile-only"><button id="pageToggle" class="tool-btn" aria-label="Toggle pages"><span>▤</span>Pages</button></div>
+  <div class="tool-group">
+    <button data-tool="pan" class="tool-btn" title="Scroll around the page"><span>✋</span>Pan</button>
+    <button data-tool="select" class="tool-btn active" title="Select, move or resize (V)"><span>↖</span>Select</button>
+    <button data-tool="text" class="tool-btn" title="Add text box (T)"><span class="text-symbol">T</span>Text</button>
+    <button data-tool="sticky" class="tool-btn" title="Sticky note"><span>▣</span>Sticky</button>
+    <button id="objectImage" class="tool-btn" title="Add an image object"><span>▧</span>Image</button>
+  </div>
+  <div class="tool-group">
+    <button data-tool="pen" class="tool-btn" title="Freehand drawing (P)"><span>✎</span>Pen</button>
+    <button data-tool="highlight" class="tool-btn" title="Translucent highlighter (H)"><span>▰</span>Highlight</button>
+    <button data-tool="line" class="tool-btn"><span>╱</span>Line</button>
+    <button data-tool="arrow" class="tool-btn"><span>↗</span>Arrow</button>
+    <button data-tool="rect" class="tool-btn"><span>□</span>Box</button>
+    <button data-tool="ellipse" class="tool-btn"><span>○</span>Circle</button>
+    <button data-tool="erase" class="tool-btn" title="Remove annotations by tapping"><span>◇</span>Erase</button>
+  </div>
+  <div class="tool-group quick-style">
+    <label class="color-tool" title="Ink or text color"><input id="quickColor" type="color" value="#223b35" aria-label="Ink or text color"><span>Color</span></label>
+    <label class="size-tool" title="Stroke width"><input id="quickWidth" type="number" min="1" max="50" value="3" aria-label="Stroke width"><span>Width</span></label>
+  </div>
+  <div class="tool-group history-tools">
+    <button id="undo" class="tool-btn" title="Undo (Ctrl+Z)"><span>↶</span>Undo</button>
+    <button id="redo" class="tool-btn" title="Redo (Ctrl+Y)"><span>↷</span>Redo</button>
+    <button id="propertiesToggle" class="tool-btn" title="Toggle properties"><span>☷</span>Properties</button>
+  </div>
+</nav>
+<main class="workspace">
+  <aside class="sidebar" id="sidebar" aria-label="Document pages">
+    <div class="section-top"><div><h2>Pages</h2><span id="pageCount">1 page</span></div><button id="addPage" class="small-primary" title="Add a page">＋</button></div>
+    <div class="page-actions"><button id="copyPage" title="Duplicate current page">Duplicate</button><button id="deletePage" title="Delete current page">Delete</button></div>
+    <div id="thumbnails" class="thumbnails"></div>
+    <div class="page-reorder"><button id="moveUp" title="Move page earlier">↑ Earlier</button><button id="moveDown" title="Move page later">↓ Later</button></div>
+  </aside>
+  <section class="editor" aria-label="PDF page editor">
+    <div class="editor-top"><div class="page-location"><button id="prevPage" aria-label="Previous page">‹</button><span id="pageLabel">Page 1 of 1</span><button id="nextPage" aria-label="Next page">›</button></div><div id="toolHint">Select an object to move or resize it.</div><button id="mobileProperties" class="mobile-only mobile-props" title="Open page or object properties">☷ Setup</button><div class="zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="fit" title="Fit page to available width">Fit</button><button id="zoomIn" aria-label="Zoom in">＋</button><span id="zoomLabel">100%</span></div></div>
+    <div id="canvasScroll" class="canvas-scroll"><div id="canvasWrap" class="canvas-wrap"><canvas id="pageCanvas" aria-label="Editable document page" tabindex="0"></canvas></div></div>
+    <footer class="editor-footer"><span id="pageDimensions">Letter · 8.5 × 11 in</span><span>Edits stay on your device</span></footer>
+  </section>
+  <aside class="inspector" id="inspector" aria-label="Properties">
+    <div class="section-top"><div><h2 id="inspectorTitle">Page setup</h2><span id="inspectorSubtitle">Paper and background</span></div><button id="closeInspector" class="icon-btn mobile-only" aria-label="Close properties">×</button></div>
+    <div class="inspector-scroll">
+      <div id="pagePanel" class="panel">
+        <label class="field">Paper size<select id="paperSize"><option value="letter">US Letter · 8.5 × 11</option><option value="a4">A4 · 210 × 297 mm</option><option value="legal">US Legal · 8.5 × 14</option><option value="a5">A5 · 148 × 210 mm</option><option value="square">Square · 8 × 8</option><option value="custom">Custom / imported</option></select></label>
+        <div class="two"><label class="field">Width (in)<input id="pageWidth" type="number" min="1" max="30" step=".01"></label><label class="field">Height (in)<input id="pageHeight" type="number" min="1" max="30" step=".01"></label></div>
+        <button id="rotatePage" class="wide-btn">↻ Swap orientation</button>
+        <div class="section-label">Paper style</div>
+        <div class="paper-grid">
+          <button data-paper="blank" class="paper-option"><span class="sample blank"></span>Blank</button>
+          <button data-paper="lined" class="paper-option"><span class="sample lined"></span>Lined</button>
+          <button data-paper="grid" class="paper-option"><span class="sample grid"></span>Grid</button>
+          <button data-paper="dots" class="paper-option"><span class="sample dots"></span>Dot grid</button>
+          <button data-paper="wide" class="paper-option"><span class="sample wide"></span>Wide ruled</button>
+          <button data-paper="music" class="paper-option"><span class="sample music"></span>Staff</button>
+        </div>
+        <label class="field color-field">Paper color<input id="paperColor" type="color" value="#ffffff"></label>
+        <div class="section-label">Page image</div>
+        <button id="pageImage" class="wide-btn">Choose image for page</button>
+        <button id="imageNewPage" class="wide-btn">Add image as new page</button>
+        <label class="field">Image fit<select id="imageFit"><option value="contain">Fit entire image</option><option value="cover">Fill page (crop)</option><option value="stretch">Stretch to page</option></select></label>
+        <button id="removeBackground" class="wide-btn danger">Remove background image</button>
+      </div>
+      <div id="objectPanel" class="panel" hidden>
+        <div id="textFields" hidden>
+          <label class="field">Text<textarea id="objectText" rows="4" placeholder="Type here…"></textarea></label>
+          <label class="field">Font family<select id="fontFamily"><option>Arial</option><option>Calibri</option><option>Georgia</option><option>Times New Roman</option><option>Verdana</option><option>Trebuchet MS</option><option>Courier New</option><option>sans-serif</option><option>serif</option><option>monospace</option></select></label>
+          <label class="field">Font size (pt)<input id="fontSize" type="number" min="6" max="144" value="20"></label>
+          <div class="format-buttons"><button id="bold" aria-label="Bold"><b>B</b></button><button id="italic" aria-label="Italic"><i>I</i></button><button id="underline" aria-label="Underline"><u>U</u></button><button id="strike" aria-label="Strikethrough"><s>S</s></button></div>
+          <label class="field">Alignment<select id="alignment"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+          <button id="editText" class="wide-btn">Edit on page</button>
+        </div>
+        <label id="colorField" class="field color-field">Color<input id="objectColor" type="color" value="#223b35"></label>
+        <label id="strokeField" class="field">Stroke width (pt)<input id="strokeWidth" type="number" min="1" max="50" value="3"></label>
+        <div id="fillFields" hidden><label class="check-field"><input id="fillEnabled" type="checkbox">Fill shape</label><label class="field color-field">Fill color<input id="fillColor" type="color" value="#fff1a9"></label></div>
+        <label id="noteField" class="field color-field">Sticky color<input id="noteColor" type="color" value="#fff1a9"></label>
+        <label id="opacityField" class="field">Opacity <span id="opacityValue"></span><input id="opacity" type="range" min="5" max="100" value="100"></label>
+        <div class="section-label">Position and size</div>
+        <div class="two"><label class="field">X (pt)<input id="objX" type="number" step="1"></label><label class="field">Y (pt)<input id="objY" type="number" step="1"></label><label class="field">Width (pt)<input id="objW" type="number" min="8" step="1"></label><label class="field">Height (pt)<input id="objH" type="number" min="8" step="1"></label></div>
+        <label class="field">Rotation (degrees)<input id="rotation" type="number" step="1"></label>
+        <div class="two"><button id="bringFront" class="wide-btn">Bring front</button><button id="sendBack" class="wide-btn">Send back</button></div>
+        <button id="duplicateObject" class="wide-btn">Duplicate object</button>
+        <button id="deleteObject" class="wide-btn danger">Delete object</button>
+        <button id="deselect" class="wide-btn">Back to page setup</button>
+      </div>
+      <div id="toolPanel" class="panel" hidden><div class="section-label" id="toolTitle">Drawing tool</div><label class="field color-field">Color<input id="toolColor" type="color" value="#223b35"></label><label class="field" id="toolWidthField">Stroke width (pt)<input id="toolWidth" type="number" min="1" max="50" value="3"></label><div id="toolFillFields" hidden><label class="check-field"><input type="checkbox" id="toolFillEnabled">Fill shape</label><label class="field color-field">Fill color<input id="toolFillColor" type="color" value="#fff1a9"></label></div><p class="muted" id="toolInstructions"></p></div>
+    </div>
+  </aside>
+</main>
+<input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="imageInput" accept="image/*" hidden>
+<input type="file" id="projectInput" accept=".json,application/json" hidden>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="busy" hidden><div class="busy-card"><div class="spinner"></div><h2 id="busyTitle">Working…</h2><p id="busyDetail"></p></div></div>
+<dialog id="addDialog"><form method="dialog" class="dialog-content"><div class="section-top"><h2>Add a page</h2><button value="cancel" class="icon-btn" aria-label="Close">×</button></div><label class="field">Paper size<select id="newSize"><option value="same">Same as current page</option><option value="letter">US Letter</option><option value="a4">A4</option><option value="legal">US Legal</option><option value="a5">A5</option><option value="square">Square</option></select></label><label class="field">Paper style<select id="newPaper"><option value="same">Same page style</option><option value="blank">Blank</option><option value="lined">Lined</option><option value="grid">Grid</option><option value="dots">Dot grid</option><option value="wide">Wide ruled</option><option value="music">Staff</option></select></label><p id="samePageHint" class="muted">Keeps the current paper color and background, without copying added text, drawings or notes.</p><label class="check-field"><input id="newLandscape" type="checkbox">Landscape</label><button value="add" class="btn primary">Add page</button><button value="image" class="wide-btn">Use an image instead</button></form></dialog>
+<dialog id="closedDialog"><form method="dialog" class="dialog-content"><div class="section-top"><h2>Closed documents</h2><button value="cancel" class="icon-btn" aria-label="Close">×</button></div><p class="muted">Reopen a closed document with its saved pages and edits.</p><div id="closedList" class="closed-documents"></div></form></dialog>
+<dialog id="exportDialog"><form method="dialog" class="dialog-content"><div class="section-top"><h2>Download PDF</h2><button value="cancel" class="icon-btn" aria-label="Close">×</button></div><label class="field">Pages<select id="exportRange"><option value="all">All pages</option><option value="current">Current page</option></select></label><label class="field">Quality<select id="exportQuality"><option value="2">Standard · 144 dpi</option><option value="3" selected>High · 216 dpi</option><option value="4">Print · 288 dpi</option></select></label><p class="muted">Drawings, text, images and notes will be included in the PDF.</p><button value="export" class="btn primary">Download</button></form></dialog>
+</body>
+</html>

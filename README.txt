@@ -46,7 +46,10 @@ PAGES AND BACKGROUNDS
 
 EDITING
 - Select: click/tap an object to move it. Drag a corner to resize; drag the
-  handle above an object to rotate. Properties also provides numeric position,
+  handle above an object to rotate. Every selected object has a red X button
+  that deletes the entire object, even while editing text or selecting table
+  cells. Undo restores it. The X is an editor control, not part of the PDF.
+  Properties also provides numeric position,
   size and rotation, duplicate, layer order, and delete controls.
 - Text: tap the page, type, then click elsewhere or press Ctrl+Enter.
   Double-click a text box to edit, or use Edit on page in Properties.
@@ -59,9 +62,53 @@ EDITING
   reselecting tools. Erase removes added objects, not original PDF contents.
 - Image adds a movable, resizable image object; Page image updates the background.
 - Undo/Redo and keyboard shortcuts: Ctrl/Cmd+Z, Ctrl/Cmd+Y or
-  Ctrl/Cmd+Shift+Z; Ctrl/Cmd+C and V for selected objects; Delete to remove.
+  Ctrl/Cmd+Shift+Z; Ctrl/Cmd+C and V for selected objects; Backspace or Delete to remove.
   V selects, T adds text, P draws, H highlights.
 - Use Fit or the plus/minus zoom buttons. Use Pan to scroll at higher zoom.
+
+TABLES AND CHARTS (WHITEBOARD STUDIO WORKFLOW)
+- Select Table on the toolbar. The designer uses the Whiteboard Studio
+  methods: clickable style previews, selectable size grid, 30 rows and
+  20 columns, optional content templates, and an interactive live preview.
+- Select multiple cells by tapping individually or dragging across a
+  range. Tap again to deselect. Edit words mode opens the editable grid.
+  Text, shading and borders can apply to the whole table, selected cells,
+  a single cell, a row, or a column.
+- Choose text font, size, alignment and style, per-word color/highlight,
+  named border layouts, line style, border thickness, and custom shading.
+  Insert/delete rows or columns and clear cell contents in the designer.
+  Select Insert table or Save changes to apply; Cancel leaves it unchanged.
+- On the document page, select a table to show its editing toolbar.
+  Select multiple cells, Edit words or Move table choose the interaction.
+  In Edit words, tap any cell to type; Tab/Shift+Tab navigates horizontally,
+  Enter navigates down, Shift+Enter adds a line, Escape commits. Touch
+  devices also have Previous/Next/Done buttons while editing.
+- Delete words clears selected cell text, keeping formatting. Delete cells
+  removes the selected cells, collapses fully selected rows/columns and
+  shifts remaining cells left in partial rows, padding empty slots as needed.
+  Selecting every cell and deleting removes the table on the page; in the
+  designer it leaves one blank cell. Delete table removes the entire table
+  regardless of cell selection. Backspace/Delete removes selected cells or
+  the selected object; while typing, it edits text normally. Undo restores
+  deleted objects or cells. Select a chart to see its Delete chart button.
+- Copy words copies text only; Copy cells keeps cell formatting and borders.
+  Paste cells / words pastes at the selected cell and expands rows/columns
+  if necessary. Copy table and Paste table duplicate an entire styled table.
+  Ctrl+C/Ctrl+V (Cmd on Mac), native text editing, and the Paste toolbar
+  button are supported. Paste permissions depend on the browser.
+- Chart opens the Whiteboard-style chart designer with live type previews
+  for column, horizontal bar, line, area, pie and doughnut charts.
+  Customize up to 24 data rows, individual point colors, palette, title,
+  font, size, axis titles, values, category labels, legend placement,
+  percentages, gridlines, line/marker sizes, background, and outline.
+  Pie and doughnut charts require nonnegative values and a positive total.
+- Existing tables/charts from the previous Paperwork version migrate to the
+  new editable structure. The rest of the PDF editor is unchanged.
+- Objects can be moved, resized, rotated, duplicated, layered, deleted,
+  and undone/redone. They remain editable in autosaves/project backups and
+  are rendered in page thumbnails and downloaded PDFs.
+- The designers, grid, and table toolbar scroll on small screens.
+  Zoom into a page or use the larger designer grid for precise cell edits.
 
 SAVE AND EXPORT
 - Each document autosaves locally in the browser's IndexedDB when available.

@@ -10,6 +10,7 @@
 <script defer src="vendor/pdf.offline.js"></script>
 <script defer src="vendor/pdf.worker.offline.js"></script>
 <script defer src="pdf.js"></script>
+<script defer src="structures.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -35,6 +36,8 @@
     <button data-tool="text" class="tool-btn" title="Add text box (T)"><span class="text-symbol">T</span>Text</button>
     <button data-tool="sticky" class="tool-btn" title="Sticky note"><span>▣</span>Sticky</button>
     <button id="objectImage" class="tool-btn" title="Add an image object"><span>▧</span>Image</button>
+    <button id="addTable" class="tool-btn" title="Insert an editable table"><span class="toolbar-table-icon" aria-hidden="true"></span>Table</button>
+    <button id="addChart" class="tool-btn" title="Insert an editable chart"><span class="toolbar-chart-icon" aria-hidden="true"><i></i><i></i><i></i></span>Chart</button><button class="tool-btn" id="pasteObjectBtn" type="button" title="Paste copied object, cells or words"><span class="tool-symbol" aria-hidden="true">▣</span>Paste</button>
   </div>
   <div class="tool-group">
     <button data-tool="pen" class="tool-btn" title="Freehand drawing (P)"><span>✎</span>Pen</button>
@@ -55,6 +58,14 @@
     <button id="propertiesToggle" class="tool-btn" title="Toggle properties"><span>☷</span>Properties</button>
   </div>
 </nav>
+<div id="tableContext" class="table-context" hidden aria-label="Table editing tools">
+  <button id="tableDesign" class="btn primary" type="button">▦ Table Editor</button>
+  <div class="table-context-group"><button id="selectCellsMode" type="button" aria-pressed="false">Select multiple cells</button><button id="editCellsMode" type="button" aria-pressed="false">Edit words</button><button id="moveTableMode" type="button" aria-pressed="false">Move table</button><span id="boardCellCount" aria-live="polite">0 selected</span><button id="clearCellSelection" type="button">Clear selection</button></div>
+  <div class="table-context-group"><button id="copyCellWords" type="button">Copy words</button><button id="copySelectedCells" type="button">Copy cells</button><button id="pasteCellsBtn" type="button">Paste cells / words</button><button id="copyTableBtn" type="button">Copy table</button><button id="pasteTableBtn" type="button">Paste table</button></div>
+  <div class="table-context-group"><button id="deleteCellWordsBtn" class="danger" type="button" title="Clear words but keep the cells and formatting">Delete words</button><button id="deleteSelectedCellsBtn" class="danger" type="button" title="Remove selected cells (Backspace or Delete)">Delete cells</button><button id="deleteTableBtn" class="danger" type="button" title="Remove the entire selected table">Delete table</button></div>
+  <div id="mobileCellNav" class="table-context-group" hidden><button id="cellPrev" type="button">← Cell</button><button id="cellNext" type="button">Cell →</button><button id="cellDone" type="button">Done</button></div>
+</div>
+<div id="chartContext" class="table-context" hidden aria-label="Chart editing tools"><button id="chartDesign" class="btn primary" type="button">▥ Chart design</button><button id="copyChartBtn" type="button">Copy chart</button><button id="deleteChartBtn" class="danger" type="button" title="Remove the selected chart (Backspace or Delete)">Delete chart</button></div>
 <main class="workspace">
   <aside class="sidebar" id="sidebar" aria-label="Document pages">
     <div class="section-top"><div><h2>Pages</h2><span id="pageCount">1 page</span></div><button id="addPage" class="small-primary" title="Add a page">＋</button></div>
@@ -64,7 +75,7 @@
   </aside>
   <section class="editor" aria-label="PDF page editor">
     <div class="editor-top"><div class="page-location"><button id="prevPage" aria-label="Previous page">‹</button><span id="pageLabel">Page 1 of 1</span><button id="nextPage" aria-label="Next page">›</button></div><div id="toolHint">Select an object to move or resize it.</div><button id="mobileProperties" class="mobile-only mobile-props" title="Open page or object properties">☷ Setup</button><div class="zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="fit" title="Fit page to available width">Fit</button><button id="zoomIn" aria-label="Zoom in">＋</button><span id="zoomLabel">100%</span></div></div>
-    <div id="canvasScroll" class="canvas-scroll"><div id="canvasWrap" class="canvas-wrap"><canvas id="pageCanvas" aria-label="Editable document page" tabindex="0"></canvas></div></div>
+    <div id="canvasScroll" class="canvas-scroll"><div id="canvasWrap" class="canvas-wrap"><canvas id="pageCanvas" aria-label="Editable document page" tabindex="0"></canvas><button id="objectDeleteX" class="object-delete-x" type="button" aria-label="Delete selected object" title="Delete selected object" hidden>×</button></div></div>
     <footer class="editor-footer"><span id="pageDimensions">Letter · 8.5 × 11 in</span><span>Edits stay on your device</span></footer>
   </section>
   <aside class="inspector" id="inspector" aria-label="Properties">
@@ -91,6 +102,11 @@
         <button id="removeBackground" class="wide-btn danger">Remove background image</button>
       </div>
       <div id="objectPanel" class="panel" hidden>
+        <div id="structuredFields" hidden>
+          <p id="structureSummary" class="muted"></p>
+          <button id="editStructure" class="wide-btn">Edit design and data</button>
+          <p id="structureInstructions" class="muted"></p>
+        </div>
         <div id="textFields" hidden>
           <label class="field">Text<textarea id="objectText" rows="4" placeholder="Type here…"></textarea></label>
           <label class="field">Font family<select id="fontFamily"><option>Arial</option><option>Calibri</option><option>Georgia</option><option>Times New Roman</option><option>Verdana</option><option>Trebuchet MS</option><option>Courier New</option><option>sans-serif</option><option>serif</option><option>monospace</option></select></label>
@@ -122,6 +138,13 @@
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="busy" hidden><div class="busy-card"><div class="spinner"></div><h2 id="busyTitle">Working…</h2><p id="busyDetail"></p></div></div>
 <dialog id="addDialog"><form method="dialog" class="dialog-content"><div class="section-top"><h2>Add a page</h2><button value="cancel" class="icon-btn" aria-label="Close">×</button></div><label class="field">Paper size<select id="newSize"><option value="same">Same as current page</option><option value="letter">US Letter</option><option value="a4">A4</option><option value="legal">US Legal</option><option value="a5">A5</option><option value="square">Square</option></select></label><label class="field">Paper style<select id="newPaper"><option value="same">Same page style</option><option value="blank">Blank</option><option value="lined">Lined</option><option value="grid">Grid</option><option value="dots">Dot grid</option><option value="wide">Wide ruled</option><option value="music">Staff</option></select></label><p id="samePageHint" class="muted">Keeps the current paper color and background, without copying added text, drawings or notes.</p><label class="check-field"><input id="newLandscape" type="checkbox">Landscape</label><button value="add" class="btn primary">Add page</button><button value="image" class="wide-btn">Use an image instead</button></form></dialog>
+<dialog id="structureDialog" class="whiteboard-designer" aria-labelledby="editorTitle">
+  <form id="editorForm">
+    <div class="dialog-heading"><h2 id="editorTitle">Edit design</h2><button type="button" id="cancelX" class="icon-btn" aria-label="Close designer">×</button></div>
+    <div id="editorFields"></div>
+    <div class="dialog-actions"><span id="editorError" role="alert"></span><button type="button" id="cancelEditor">Cancel</button><button class="btn primary" id="applyEditor" type="submit">Apply</button></div>
+  </form>
+</dialog>
 <dialog id="closedDialog"><form method="dialog" class="dialog-content"><div class="section-top"><h2>Closed documents</h2><button value="cancel" class="icon-btn" aria-label="Close">×</button></div><p class="muted">Reopen a closed document with its saved pages and edits.</p><div id="closedList" class="closed-documents"></div></form></dialog>
 <dialog id="exportDialog"><form method="dialog" class="dialog-content"><div class="section-top"><h2>Download PDF</h2><button value="cancel" class="icon-btn" aria-label="Close">×</button></div><label class="field">Pages<select id="exportRange"><option value="all">All pages</option><option value="current">Current page</option></select></label><label class="field">Quality<select id="exportQuality"><option value="2">Standard · 144 dpi</option><option value="3" selected>High · 216 dpi</option><option value="4">Print · 288 dpi</option></select></label><p class="muted">Drawings, text, images and notes will be included in the PDF.</p><button value="export" class="btn primary">Download</button></form></dialog>
 </body>

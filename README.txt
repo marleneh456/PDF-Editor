@@ -64,7 +64,12 @@ EDITING
 - Undo/Redo and keyboard shortcuts: Ctrl/Cmd+Z, Ctrl/Cmd+Y or
   Ctrl/Cmd+Shift+Z; Ctrl/Cmd+C and V for selected objects; Backspace or Delete to remove.
   V selects, T adds text, P draws, H highlights.
-- Use Fit or the plus/minus zoom buttons. Use Pan to scroll at higher zoom.
+- Fit is the 100% zoom baseline. Plus/minus change zoom by 10 percentage
+  points (90%, 100%, 110%, etc.), from 10% to 400%. Each tab remembers
+  its zoom. Older saved zoom settings reset to 100% on upgrade; edited
+  content is unchanged. Use Pan to scroll at higher zoom. The viewport
+  reserves scrollbar space and ignores scrollbar-only resize events so
+  the canvas stays steady during editing and zooming.
 
 TABLES AND CHARTS (WHITEBOARD STUDIO WORKFLOW)
 - Select Table on the toolbar. The designer uses the Whiteboard Studio

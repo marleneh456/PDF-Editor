@@ -131,3 +131,16 @@
 .canvas-wrap .object-delete-x:focus-visible{outline:2px solid #962c2c;outline-offset:2px}
 .canvas-wrap .object-delete-x[hidden]{display:none!important}
 @media(max-width:720px){.canvas-wrap .object-delete-x{width:36px;height:36px;min-width:36px;min-height:36px;font-size:25px}}
+
+/* Stabilize the editor viewport. Reserve vertical scrollbar width even
+   when the page is short so zoom cannot cause a scrollbar/resize loop. */
+.canvas-scroll{
+  display:block;flex:1 1 0;min-width:0;min-height:0;width:100%;
+  overflow-x:auto;overflow-y:scroll;scrollbar-gutter:stable;
+  overflow-anchor:none;scroll-behavior:auto;contain:size layout;
+}
+.canvas-wrap{margin:0 auto 24px;flex-shrink:0}
+.thumbnails,.inspector-scroll{scrollbar-gutter:stable;overflow-anchor:none}
+#toolHint{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.page-location,.zoom{flex-shrink:0}
+.zoom #zoomLabel{min-width:44px;font-variant-numeric:tabular-nums}

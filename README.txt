@@ -152,3 +152,9 @@ vendor/        Bundled offline Mozilla PDF.js 5.6.205 and resource licenses
 
 PDF.js is distributed under the Apache License 2.0; its license and all
 included resource licenses are retained in vendor/.
+
+
+DEVICE SYNC & STORAGE MANAGER
+----------------------------
+Device Sync and Storage Manager appear below the top bar on both phone and laptop.
+The existing PDF Editor local database is preserved. Sync is optional.

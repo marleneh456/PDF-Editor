@@ -23,6 +23,7 @@ const newEntry=(doc,id=uid())=>({id,state:doc,undo:[],redo:[],view:{zoomPercent:
 let documents=[newEntry(state)],activeId=documents[0].id;documents[0].undo=undoStack;documents[0].redo=redoStack;
 const dirtyDocs=new Set([activeId]),deletedDocs=new Set();
 let saveTimer,toastTimer,thumbTimer,db,ready=false, clipboard=null, saveSerial=Promise.resolve();
+let workspaceRevision=0,syncApplying=false;
 const page=()=>state.pages[state.index];
 const object=()=>page().objects.find(o=>o.id===selected);
 const hasText=o=>o&&(o.type==='text'||o.type==='sticky');
@@ -45,8 +46,9 @@ function saveNow(){
   const records=documents.filter(d=>dirtyDocs.has(d.id)).map(d=>[d.id,clone(d.state)]),removed=Array.from(deletedDocs),meta=workspaceMetadata();
   dirtyDocs.clear();deletedDocs.clear();$('saveStatus').textContent='Saving…';
   saveSerial=saveSerial.catch(()=>{}).then(()=>dbPutWorkspace(meta,records,removed)).then(()=>{if(!dirtyDocs.size&&!deletedDocs.size)$('saveStatus').textContent='Saved on this device'}).catch(()=>{for(const [id] of records)if(documents.some(d=>d.id===id))dirtyDocs.add(id);for(const id of removed)deletedDocs.add(id);$('saveStatus').textContent='Not saved — export a project';toast('Browser storage is unavailable or full. Save an editable project.');});
+  return saveSerial;
 }
-function scheduleSave(){if(!ready)return;const d=activeEntry();if(d){d.state=state;dirtyDocs.add(d.id)}$('saveStatus').textContent=db?'Saving…':'Local storage unavailable';clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,350)}
+function scheduleSave(){if(!ready)return;workspaceRevision++;const d=activeEntry();if(d){d.state=state;dirtyDocs.add(d.id)}$('saveStatus').textContent=db?'Saving…':'Local storage unavailable';clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,350)}
 function scheduleViewSave(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,350)}
 function normalizeDocument(doc){doc.index=clamp(Math.round(num(doc.index)),0,doc.pages.length-1);doc.name=doc.name.trim()||'Untitled document';for(const p of doc.pages)for(const o of p.objects)PS.normalizeObject(o);return doc}
 async function loadWorkspace(){
@@ -683,6 +685,64 @@ if(window.visualViewport&&document.documentElement){const vv=window.visualViewpo
 scroll.addEventListener('pointerdown',e=>{if(!mobile())setPagesOpen(false);else if(e.target===scroll){setPagesOpen(false);$('inspector').classList.remove('open')}});
 const ro=new ResizeObserver(scheduleViewportLayout);try{ro.observe(scroll,{box:'border-box'})}catch{ro.observe(scroll)}
 window.addEventListener('resize',scheduleViewportLayout,{passive:true});
+// PDF workspace bridge. The sync engine works with pages, not flattened exports.
+const syncBlocked=()=>!ready||syncApplying||!!gesture||!!edit||!!draft||!$('busy').hidden||!!document.querySelector('dialog[open]:not(#ds-dialog):not(#storage-dialog)')||document.activeElement===$('docName');
+function syncCapture(){
+  if(!ready||syncApplying)throw Error('Wait for the editor to finish opening or saving.');
+  stashActive();
+  return {revision:workspaceRevision,activeId,documents:documents.map(d=>({id:d.id,closedAt:d.closedAt,name:d.state.name.trim()||'Untitled document',index:d.state.index,view:{...d.view},pages:d.state.pages.slice()}))};
+}
+function validateSyncWorkspace(data){
+  if(!data||!Array.isArray(data.documents)||!data.documents.length||!data.documents.some(d=>d&&d.closedAt===null))throw Error('Invalid PDF Editor workspace.');
+  const ids=new Set();
+  for(const d of data.documents){
+    if(!d||typeof d.id!=='string'||!d.id.length||d.id.length>256||ids.has(d.id)||!(d.closedAt===null||(Number.isFinite(d.closedAt)&&d.closedAt>0))||!validProject({version:1,name:d.name,pages:d.pages}))throw Error('Invalid or duplicate PDF document in the backup.');
+    ids.add(d.id);
+  }
+  return data;
+}
+function syncView(v){return {zoomPercent:normalizeZoom(v?.zoomPercent),scrollTop:Math.max(0,num(v?.scrollTop)),scrollLeft:Math.max(0,num(v?.scrollLeft)),thumbScroll:Math.max(0,num(v?.thumbScroll))}}
+window.pdfSyncAdapter={
+  id:'paperwork-pdf-editor',
+  capture:syncCapture,
+  unchanged:s=>ready&&!syncApplying&&s.revision===workspaceRevision,
+  interacting:syncBlocked,
+  validate:validateSyncWorkspace,
+  empty:s=>s.documents.length===1&&s.documents[0].closedAt===null&&isPristineDocument({name:s.documents[0].name,pages:s.documents[0].pages}),
+  finish:()=>{finishEdit();$('moreMenu').hidden=true;},
+  async save(){
+    if(!ready||!db)return false;
+    saveNow();await saveSerial;
+    return !dirtyDocs.size&&!deletedDocs.size&&$('saveStatus').textContent==='Saved on this device';
+  },
+  async apply(data,expected,{backup=false}={}){
+    validateSyncWorkspace(data);
+    if(!db)throw Error('Local browser storage is unavailable. Nothing was replaced.');
+    if(syncBlocked()||expected.revision!==workspaceRevision)throw Error('Local documents changed or the editor is busy. Your data was kept. Try again.');
+    // Freeze writes and editing until the complete IndexedDB transaction commits.
+    syncApplying=true;ready=false;clearTimeout(saveTimer);busy('Saving synced documents…','Keep this page open.');
+    try{
+      await saveSerial;
+      const previous=new Map(documents.map(d=>[d.id,d]));
+      const next=data.documents.map(d=>{
+        const old=previous.get(d.id);
+        const index=clamp(Math.round(num(backup?d.index:old?.state.index)),0,d.pages.length-1);
+        const doc={version:1,name:d.name,index,pages:d.pages.map(p=>({...p,objects:p.objects.map(o=>o.type==='table'||o.type==='chart'?PS.normalizeObject(clone(o)):o)}))};
+        const entry=newEntry(doc,d.id);entry.closedAt=d.closedAt;entry.view=syncView(backup?d.view:old?.view);return entry;
+      });
+      const wanted=backup?data.activeId:activeId;
+      const current=next.find(d=>d.id===wanted&&!d.closedAt)||next.find(d=>!d.closedAt);
+      const meta={version:2,activeId:current.id,tabs:next.map(d=>({id:d.id,closedAt:d.closedAt,view:d.view}))};
+      const ids=new Set(next.map(d=>d.id));
+      await dbPutWorkspace(meta,next.map(d=>[d.id,d.state]),[...new Set([...previous.keys(),...deletedDocs])].filter(id=>!ids.has(id)));
+      // No UI or local records are replaced if the transaction failed.
+      documents=next;dirtyDocs.clear();deletedDocs.clear();workspaceRevision++;
+      images.clear();clearTimeout(thumbTimer);
+      ready=true;applyEntry(current);clearTimeout(saveTimer);dirtyDocs.clear();
+      $('saveStatus').textContent='Saved on this device';
+    }finally{ready=true;syncApplying=false;clearBusy();}
+  }
+};
 window.addEventListener('pagehide',()=>{if(ready)saveNow()});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});
 (async()=>{busy('Opening documents…');try{db=await openDB();await loadWorkspace();$('saveStatus').textContent='Saved on this device'}catch(e){console.warn('Local storage unavailable',e);db=null;$('saveStatus').textContent='Local storage unavailable — save projects'}finally{ready=true;$('docName').value=state.name;refreshAll();const d=activeEntry();if(d){scroll.scrollTop=d.view.scrollTop||0;scroll.scrollLeft=d.view.scrollLeft||0;$('thumbnails').scrollTop=d.view.thumbScroll||0}renderDocumentTabs(true);scheduleSave();clearBusy()}})();
 })();

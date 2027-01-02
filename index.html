@@ -6,12 +6,15 @@
 <meta name="theme-color" content="#243b35">
 <title>Paperwork — PDF Editor</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="device-sync.css">
 <script defer src="vendor/pdf-assets.offline.js"></script>
 <script defer src="vendor/pdf.offline.js"></script>
 <script defer src="vendor/pdf.worker.offline.js"></script>
 <script defer src="pdf.js"></script>
 <script defer src="structures.js"></script>
 <script defer src="app.js"></script>
+<script defer src="pdf-backup-stream.js"></script>
+<script defer src="device-sync.js"></script>
 </head>
 <body>
 <header class="topbar">
@@ -24,6 +27,7 @@
     <div id="moreMenu" class="floating-menu" hidden><button id="newDoc">New document tab</button><button id="importIntoCurrent">Insert PDF pages into current tab</button><button id="backup">Save current editable project</button><button id="restore">Open editable project in a tab</button><button id="closedDocs">Closed documents</button></div>
   </div>
 </header>
+<div class="sync-actions" aria-label="Device and storage tools"><button type="button" class="ds-open">Device Sync</button><button type="button" id="storageManager">Storage Manager</button></div>
 <div class="document-bar" aria-label="Document tabs">
   <div id="documentTabs" class="document-tabs" role="tablist" aria-label="Open documents"></div>
   <button id="newTab" class="document-new" title="New document tab" aria-label="New document tab">＋ <span>New</span></button>
@@ -76,7 +80,7 @@
   <section class="editor" aria-label="PDF page editor">
     <div class="editor-top"><div class="page-location"><button id="prevPage" aria-label="Previous page">‹</button><span id="pageLabel">Page 1 of 1</span><button id="nextPage" aria-label="Next page">›</button></div><div id="toolHint">Select an object to move or resize it.</div><button id="mobileProperties" class="mobile-only mobile-props" title="Open page or object properties">☷ Setup</button><div class="zoom"><button id="zoomOut" aria-label="Zoom out 10 percentage points">−</button><button id="fit" title="Fit page to available width (100%). Pinch the page to zoom.">Fit</button><button id="zoomIn" aria-label="Zoom in 10 percentage points">＋</button><span id="zoomLabel" aria-live="polite">100%</span></div></div>
     <div id="canvasScroll" class="canvas-scroll" aria-label="Document viewport; pinch with two fingers to zoom"><div id="canvasWrap" class="canvas-wrap"><canvas id="pageCanvas" aria-label="Editable document page" tabindex="0"></canvas><span id="objectRotationDegree" class="object-rotation-degree" hidden>0°</span><button id="objectDeleteX" class="object-delete-x" type="button" aria-label="Delete selected object" title="Delete selected object" hidden>×</button></div></div>
-    <footer class="editor-footer"><span id="pageDimensions">Letter · 8.5 × 11 in</span><span>Edits stay on your device</span></footer>
+    <footer class="editor-footer"><span id="pageDimensions">Letter · 8.5 × 11 in</span><span id="syncFooter">Local storage · Sync optional</span></footer>
   </section>
   <aside class="inspector" id="inspector" aria-label="Properties">
     <div class="section-top"><div><h2 id="inspectorTitle">Page setup</h2><span id="inspectorSubtitle">Paper and background</span></div><button id="closeInspector" class="icon-btn mobile-only" aria-label="Close properties">×</button></div>

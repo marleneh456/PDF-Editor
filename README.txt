@@ -46,7 +46,10 @@ PAGES AND BACKGROUNDS
 
 EDITING
 - Select: click/tap an object to move it. Drag a corner to resize; drag the
-  handle above an object to rotate. Every selected object has a red X button
+  handle above an object to rotate. The live degree label beside the handle
+  shows whole numbers from 0° to 360° (both 0° and 360° are upright). Enter an exact
+  whole-number angle in Properties. The number is never included in the PDF.
+  Every selected object has a red X button
   that deletes the entire object, even while editing text or selecting table
   cells. Undo restores it. The X is an editor control, not part of the PDF.
   Properties also provides numeric position,
@@ -66,8 +69,11 @@ EDITING
   V selects, T adds text, P draws, H highlights.
 - Fit is the 100% zoom baseline. Plus/minus change zoom by 10 percentage
   points (90%, 100%, 110%, etc.), from 10% to 400%. Each tab remembers
-  its zoom. Older saved zoom settings reset to 100% on upgrade; edited
-  content is unchanged. Use Pan to scroll at higher zoom. The viewport
+  its zoom. Pinch two fingers apart on the PDF to zoom in, and together
+  to zoom out, on phones and touchscreen laptops. Laptop touchpads also
+  support pinch zoom where the browser reports trackpad gestures. Ctrl +
+  mouse wheel over the PDF works as another zoom option. Use Pan to scroll
+  at higher zoom. Zoom only changes the view, not your PDF content. The viewport
   reserves scrollbar space and ignores scrollbar-only resize events so
   the canvas stays steady during editing and zooming.
 

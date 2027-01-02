@@ -4,8 +4,11 @@ const $=id=>document.getElementById(id), $$=s=>Array.from(document.querySelector
 const PS=window.PaperworkStructures;
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const clone=x=>typeof structuredClone==='function'?structuredClone(x):JSON.parse(JSON.stringify(x)), clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), num=(v,f=0)=>Number.isFinite(Number(v))?Number(v):f;
+// Show whole degrees from 0 to 360, keeping both upright endpoints.
+const rotationDegree=v=>{const n=Math.round(num(v)),r=((n%360)+360)%360;return r===0&&n>0?360:r};
+const rotationInput=v=>clamp(Math.round(num(v,0)),0,360);
 const ZOOM_MIN=10,ZOOM_MAX=400,ZOOM_STEP=10;
-const normalizeZoom=v=>Number.isFinite(v)?clamp(Math.round(v/ZOOM_STEP)*ZOOM_STEP,ZOOM_MIN,ZOOM_MAX):100;
+const normalizeZoom=v=>Number.isFinite(v)?clamp(Math.round(v),ZOOM_MIN,ZOOM_MAX):100;
 const SIZES={letter:[612,792],a4:[595.276,841.89],legal:[612,1008],a5:[419.528,595.276],square:[576,576]};
 const PAPER_NAMES={letter:'Letter',a4:'A4',legal:'Legal',a5:'A5',square:'Square',custom:'Custom'};
 const mkPage=(size='letter',style='blank',landscape=false)=>{let [w,h]=SIZES[size]||SIZES.letter;if(landscape)[w,h]=[h,w];return{id:uid(),w,h,size,style,color:'#ffffff',background:null,fit:'contain',objects:[]}};
@@ -128,7 +131,7 @@ function local(o,x,y){let a=-(o.rotation||0)*Math.PI/180,dx=x-o.x-o.w/2,dy=y-o.y
 function selection(c,o){const t=1/viewScale,r=5*t;c.save();c.translate(o.x+o.w/2,o.y+o.h/2);c.rotate((o.rotation||0)*Math.PI/180);c.translate(-o.w/2,-o.h/2);c.strokeStyle='#218362';c.lineWidth=1.5*t;c.setLineDash([5*t,3*t]);c.strokeRect(0,0,o.w,o.h);c.setLineDash([]);c.fillStyle='#fff';for(let [x,y] of [[0,0],[o.w,0],[0,o.h],[o.w,o.h]]){c.fillRect(x-r,y-r,r*2,r*2);c.strokeRect(x-r,y-r,r*2,r*2)}c.beginPath();c.moveTo(o.w/2,0);c.lineTo(o.w/2,-20*t);c.stroke();c.beginPath();c.arc(o.w/2,-24*t,r,0,Math.PI*2);c.fill();c.stroke();c.restore()}
 // Keep the delete control in the editor UI (never in the PDF or thumbnails).
 // The same control follows every selected object, including rotated ones.
-const objectDeleteX=$('objectDeleteX');
+const objectDeleteX=$('objectDeleteX'),objectRotationDegree=$('objectRotationDegree');
 const deleteObjectNames={text:'text box',sticky:'sticky note',image:'image',table:'table',chart:'chart',pen:'drawing',highlight:'highlight',rect:'rectangle',ellipse:'circle',line:'line',arrow:'arrow'};
 function updateObjectDeleteX(o){
  if(!o||tool!=='select'||gesture||!page()){objectDeleteX.hidden=true;delete objectDeleteX.dataset.objectId;return}
@@ -146,7 +149,32 @@ function updateObjectDeleteX(o){
  const label='Delete '+(deleteObjectNames[o.type]||'object');objectDeleteX.title=label;objectDeleteX.setAttribute('aria-label',label);
  objectDeleteX.hidden=false;
 }
-function draw(){if(!page()||!canvas.width){updateObjectDeleteX(null);return;}const p=page();ctx.setTransform(canvas.width/p.w,0,0,canvas.height/p.h,0,0);ctx.clearRect(0,0,p.w,p.h);drawPage(ctx,p);if(draft)drawObject(ctx,draft);const o=object();if(o&&!edit&&tool==='select'){if(o.type==='table'&&activeBoardCells()?.size){ctx.save();ctx.translate(o.x+o.w/2,o.y+o.h/2);ctx.rotate((o.rotation||0)*Math.PI/180);ctx.translate(-o.w/2,-o.h/2);PS.drawPicked(ctx,o,activeBoardCells());ctx.restore()}selection(ctx,o)}updateObjectDeleteX(o)}
+// Keep the degree label upright, beside the circular rotation handle.
+// It belongs to the editor overlay, never to the canvas or an exported PDF.
+function updateRotationDegree(o){
+ if(!o||tool!=='select'||edit||!page()){objectRotationDegree.hidden=true;return}
+ const w=page().w*viewScale,h=page().h*viewScale;
+ const bw=Math.min(w,mobile()?50:48),bh=Math.min(h,mobile()?26:24);
+ const halfW=bw/2,halfH=bh/2;
+ const q=transform(o,o.w/2,-24/viewScale),x=q.x*viewScale,y=q.y*viewScale;
+ const gap=mobile()?15:11;
+ const candidates=[
+  [x+gap+halfW,y],[x-gap-halfW,y],
+  [x,y-gap-halfH],[x,y+gap+halfH]
+ ];
+ const nearDelete=([cx,cy])=>{
+  if(objectDeleteX.hidden)return false;
+  const radius=mobile()?18:14,dx=parseFloat(objectDeleteX.style.left),dy=parseFloat(objectDeleteX.style.top);
+  return Math.abs(cx-dx)<halfW+radius+3&&Math.abs(cy-dy)<halfH+radius+3;
+ };
+ const inside=([cx,cy])=>cx>=halfW&&cx<=w-halfW&&cy>=halfH&&cy<=h-halfH;
+ const picked=candidates.find(p=>inside(p)&&!nearDelete(p))||candidates.find(p=>inside(p))||candidates[0];
+ objectRotationDegree.style.left=clamp(picked[0],halfW,w-halfW)+'px';
+ objectRotationDegree.style.top=clamp(picked[1],halfH,h-halfH)+'px';
+ objectRotationDegree.textContent=rotationDegree(o.rotation)+'°';
+ objectRotationDegree.hidden=false;
+}
+function draw(){if(!page()||!canvas.width){updateObjectDeleteX(null);updateRotationDegree(null);return;}const p=page();ctx.setTransform(canvas.width/p.w,0,0,canvas.height/p.h,0,0);ctx.clearRect(0,0,p.w,p.h);drawPage(ctx,p);if(draft)drawObject(ctx,draft);const o=object();if(o&&!edit&&tool==='select'){if(o.type==='table'&&activeBoardCells()?.size){ctx.save();ctx.translate(o.x+o.w/2,o.y+o.h/2);ctx.rotate((o.rotation||0)*Math.PI/180);ctx.translate(-o.w/2,-o.h/2);PS.drawPicked(ctx,o,activeBoardCells());ctx.restore()}selection(ctx,o)}updateObjectDeleteX(o);updateRotationDegree(o)}
 // The scroll container's outer width is stable when scrollbars appear.
 // Cache its usable width until the actual viewport (or DPR/padding) changes.
 let viewportMeasure=null,viewportFrame=null,viewportDeferred=false;
@@ -190,7 +218,7 @@ function scheduleViewportLayout(){
    viewportFrame=null;if(!ready)return;
    // Ignore scrollbar-only and height-only ResizeObserver notifications.
    if(viewportMeasure?.key===viewportMetrics().key){viewportDeferred=false;return}
-   if(gesture){viewportDeferred=true;return}
+   if(gesture||pinchMode){viewportDeferred=true;return}
    viewportDeferred=false;layout();
  });
 }
@@ -203,7 +231,7 @@ function insertPage(p){finishEdit();record();state.pages.splice(state.index+1,0,
 const hints={pan:'Drag to scroll around the page.',select:'Select an object to move or resize it.',text:'Tap the page to add an editable text box.',sticky:'Tap the page to place a sticky note.',pen:'Draw freely with your mouse, finger or stylus.',highlight:'Drag across the page to highlight.',line:'Drag from the start to the end of a line.',arrow:'Drag to the arrow tip.',rect:'Drag a rectangle on the page.',ellipse:'Drag to draw a circle or ellipse.',erase:'Tap an added object to remove it.'};
 function toolColor(){return tool==='highlight'?defaults.highlight:defaults.color}
 function toolWidth(){return tool==='highlight'?defaults.highlightWidth:defaults.width}
-function setTool(t,redraw=true){if(!hints[t])return;finishEdit();tool=t;if(t!=='select'){selected=null;cellContextId=null;boardCellSelection=null;}$$('[data-tool]').forEach(b=>{b.classList.toggle('active',b.dataset.tool===t);b.setAttribute('aria-pressed',b.dataset.tool===t)});$('toolHint').textContent=hints[t];canvas.style.touchAction=t==='pan'?'pan-x pan-y':'none';canvas.style.cursor=t==='pan'?'grab':t==='select'?'default':t==='text'?'text':t==='erase'?'not-allowed':'crosshair';if(redraw){syncInspector();draw()}}
+function setTool(t,redraw=true){if(!hints[t])return;finishEdit();tool=t;if(t!=='select'){selected=null;cellContextId=null;boardCellSelection=null;}$$('[data-tool]').forEach(b=>{b.classList.toggle('active',b.dataset.tool===t);b.setAttribute('aria-pressed',b.dataset.tool===t)});$('toolHint').textContent=hints[t];canvas.style.touchAction='none';canvas.style.cursor=t==='pan'?'grab':t==='select'?'default':t==='text'?'text':t==='erase'?'not-allowed':'crosshair';if(redraw){syncInspector();draw()}}
 function setVal(id,v){const e=$(id);if(document.activeElement!==e)e.value=v}
 function syncInspector(){const p=page(),o=object(),isObj=tool==='select'&&o,isPage=(tool==='select'&&!o)||tool==='pan';$('pagePanel').hidden=!isPage;$('objectPanel').hidden=!isObj;$('toolPanel').hidden=tool==='select'||tool==='pan';
   $('inspectorTitle').textContent=isObj?({text:'Text box',sticky:'Sticky note',pen:'Freehand drawing',highlight:'Highlight',rect:'Rectangle',ellipse:'Circle / ellipse',line:'Line',arrow:'Arrow',image:'Image',table:'Table',chart:'Chart'}[o.type]):isPage?'Page setup':'Tool settings';
@@ -211,16 +239,16 @@ function syncInspector(){const p=page(),o=object(),isObj=tool==='select'&&o,isPa
   if(isPage){setVal('paperSize',p.size||'custom');setVal('pageWidth',+(p.w/72).toFixed(2));setVal('pageHeight',+(p.h/72).toFixed(2));setVal('paperColor',p.color);setVal('imageFit',p.fit);$('imageFit').disabled=!p.background;$('removeBackground').disabled=!p.background;$$('[data-paper]').forEach(b=>b.classList.toggle('active',b.dataset.paper===p.style));}
   if(isObj){const structured=['table','chart'].includes(o.type);$('structuredFields').hidden=!structured;if(structured){$('editStructure').textContent=o.type==='table'?'Edit table design':'Edit chart data and design';$('structureSummary').textContent=o.type==='table'?PS.tableDims(o).nr+' rows · '+PS.tableDims(o).nc+' columns':o.data.length+' data points';$('structureInstructions').textContent=o.type==='table'?'Select multiple cells, edit words, or move the table using the toolbar. Open Table Editor for styling.':'Double-click the chart or use the button to edit. Drag to move it.';}$('textFields').hidden=!hasText(o);$('colorField').hidden=o.type==='image';$('strokeField').hidden=!hasStroke(o);$('fillFields').hidden=!isShape(o);$('noteField').hidden=o.type!=='sticky';$('opacityField').hidden=false;
     if(hasText(o)){setVal('objectText',o.text||'');setVal('fontFamily',o.fontFamily||'Arial');setVal('fontSize',o.fontSize||20);setVal('alignment',o.align||'left');for(let k of ['bold','italic','underline','strike']){$(k).classList.toggle('active',!!o[k]);$(k).setAttribute('aria-pressed',!!o[k]);}}
-    setVal('objectColor',o.color||'#223b35');setVal('strokeWidth',o.width||3);$('fillEnabled').checked=!!o.fill;setVal('fillColor',o.fillColor||'#fff1a9');setVal('noteColor',o.noteColor||'#fff1a9');setVal('opacity',o.opacity??100);$('opacityValue').textContent=(o.opacity??100)+'%';setVal('objX',Math.round(o.x));setVal('objY',Math.round(o.y));setVal('objW',Math.round(o.w));setVal('objH',Math.round(o.h));setVal('rotation',Math.round(o.rotation||0));
+    setVal('objectColor',o.color||'#223b35');setVal('strokeWidth',o.width||3);$('fillEnabled').checked=!!o.fill;setVal('fillColor',o.fillColor||'#fff1a9');setVal('noteColor',o.noteColor||'#fff1a9');setVal('opacity',o.opacity??100);$('opacityValue').textContent=(o.opacity??100)+'%';setVal('objX',Math.round(o.x));setVal('objY',Math.round(o.y));setVal('objW',Math.round(o.w));setVal('objH',Math.round(o.h));setVal('rotation',rotationDegree(o.rotation));
   }else if(!isPage){$('toolTitle').textContent=tool==='highlight'?'Highlighter':tool==='sticky'?'Sticky note':tool[0].toUpperCase()+tool.slice(1);$('toolInstructions').textContent=hints[tool];setVal('toolColor',toolColor());setVal('toolWidth',toolWidth());$('toolWidthField').hidden=['text','sticky','erase'].includes(tool);$('toolFillFields').hidden=!['rect','ellipse'].includes(tool);$('toolFillEnabled').checked=defaults.fill;setVal('toolFillColor',defaults.fillColor)}
   setVal('quickColor',isObj?(o.color||defaults.color):toolColor());setVal('quickWidth',isObj?(o.width||3):toolWidth());$('quickWidth').disabled=!!(isObj&&['table','chart'].includes(o.type));refreshBoardCellTools();
 }
 function selectObject(o){finishEdit();selected=o?.id||null;setTool('select',false);syncInspector();draw()}
 function changeObject(key,value){const o=object();if(!o)return;record();o[key]=value;if(['fontFamily','bold','italic','align'].includes(key))growText(o);changed();if(edit)positionEdit()}
-function changeObjectLive(key,read,id){const e=$(id);let before=null;const begin=()=>{if(!before)before=snapshot()};e.addEventListener('focus',begin);e.addEventListener('pointerdown',begin);e.addEventListener('input',()=>{const o=object();if(!o)return;begin();o[key]=read(e);if(key==='text'||key==='fontSize')growText(o);changed({inspector:false});if(id==='opacity')$('opacityValue').textContent=o.opacity+'%';if(id==='objectText'&&edit)edit.el.value=o.text;if(edit)positionEdit()});const end=()=>{if(before){if(JSON.stringify(before)!==JSON.stringify(state))record(before);before=null}syncInspector()};e.addEventListener('change',end);e.addEventListener('blur',end)}
+function changeObjectLive(key,read,id){const e=$(id);let before=null;const begin=()=>{if(!before)before=snapshot()};e.addEventListener('focus',begin);e.addEventListener('pointerdown',begin);e.addEventListener('input',()=>{const o=object();if(!o||(key==='rotation'&&(e.value===''||!Number.isFinite(Number(e.value)))))return;begin();o[key]=read(e);if(key==='rotation'&&e.value!==String(o[key]))e.value=String(o[key]);if(key==='text'||key==='fontSize')growText(o);changed({inspector:false});if(id==='opacity')$('opacityValue').textContent=o.opacity+'%';if(id==='objectText'&&edit)edit.el.value=o.text;if(edit)positionEdit()});const end=()=>{if(before){if(JSON.stringify(before)!==JSON.stringify(state))record(before);before=null}if(key==='rotation'&&object())e.value=String(rotationDegree(object().rotation));syncInspector()};e.addEventListener('change',end);e.addEventListener('blur',end)}
 const axis=(e)=>num(e.value);
 for(const [id,key,read] of [
- ['objectText','text',e=>e.value],['objectColor','color',e=>e.value],['opacity','opacity',e=>clamp(num(e.value,100),5,100)],['strokeWidth','width',e=>clamp(num(e.value,3),1,50)],['fontSize','fontSize',e=>clamp(num(e.value,20),6,144)],['fillColor','fillColor',e=>e.value],['noteColor','noteColor',e=>e.value],['objX','x',axis],['objY','y',axis],['objW','w',e=>Math.max(8,num(e.value,8))],['objH','h',e=>Math.max(8,num(e.value,8))],['rotation','rotation',axis]
+ ['objectText','text',e=>e.value],['objectColor','color',e=>e.value],['opacity','opacity',e=>clamp(num(e.value,100),5,100)],['strokeWidth','width',e=>clamp(num(e.value,3),1,50)],['fontSize','fontSize',e=>clamp(num(e.value,20),6,144)],['fillColor','fillColor',e=>e.value],['noteColor','noteColor',e=>e.value],['objX','x',axis],['objY','y',axis],['objW','w',e=>Math.max(8,num(e.value,8))],['objH','h',e=>Math.max(8,num(e.value,8))],['rotation','rotation',e=>rotationInput(e.value)]
 ])changeObjectLive(key,read,id);
 $('fontFamily').onchange=e=>changeObject('fontFamily',e.target.value);
 $('alignment').onchange=e=>changeObject('align',e.target.value);
@@ -264,7 +292,14 @@ function positionEdit(){if(!edit)return;const o=object();if(!o)return;if(edit.ce
 function beginEdit(o){if(!o||!hasText(o))return;finishEdit();selected=o.id;tool='select';const el=document.createElement('textarea');el.value=o.text||'';el.setAttribute('aria-label','Edit '+(o.type==='sticky'?'sticky note':'text box'));el.placeholder='Type here…';const before=snapshot();edit={el,before};wrap.append(el);positionEdit();el.addEventListener('input',()=>{const current=object();if(current){current.text=el.value;growText(current);positionEdit();setVal('objH',Math.round(current.h));setVal('objectText',el.value);draw();scheduleSave()}});el.addEventListener('keydown',e=>{if(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey))){e.preventDefault();finishEdit();draw();canvas.focus()}});el.addEventListener('blur',()=>finishEdit());draw();el.focus();el.setSelectionRange(el.value.length,el.value.length)}
 function finishEdit(commit=true){if(!edit)return;const {el,before}=edit;edit=null;el.remove();if(commit){if(JSON.stringify(before)!==JSON.stringify(state))record(before);changed()}else draw()}
 $('editText').onclick=()=>{if(mobile())$('inspector').classList.remove('open');beginEdit(object())};
-canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.pointerType==='mouse')return;if(tool==='pan'&&e.pointerType!=='mouse')return;if(gesture)return;e.preventDefault();finishEdit();canvas.focus({preventScroll:true});const p=point(e);if(tool==='text'||tool==='sticky'){placeText(tool,p);return}
+canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.pointerType==='mouse')return;if(gesture)return;e.preventDefault();finishEdit();canvas.focus({preventScroll:true});const p=point(e);
+ // Touch taps wait for release so the first finger of a pinch cannot add
+ // a text box or erase an object before the second finger arrives.
+ if(e.pointerType==='touch'&&['text','sticky','erase'].includes(tool)){
+   gesture={kind:'tap',id:e.pointerId,tool,start:p,cx:e.clientX,cy:e.clientY,moved:false};
+   canvas.setPointerCapture(e.pointerId);return;
+ }
+ if(tool==='text'||tool==='sticky'){placeText(tool,p);return}
  if(tool==='pan'){gesture={kind:'pan',id:e.pointerId,cx:e.clientX,cy:e.clientY,sx:scroll.scrollLeft,sy:scroll.scrollTop};canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';return}
  if(tool==='erase'){const o=hitObject(p);if(o){record();page().objects=page().objects.filter(x=>x.id!==o.id);selected=null;changed()}return}
  if(tool==='select'){let o=object(),h=handle(o,p);if(h&&o){gesture={kind:h,original:clone(o),before:snapshot(),start:p,id:e.pointerId}}else{const hit=hitObject(p);selectObject(hit);if(hit){const cell=hit.type==='table'?PS.tableCellAt(hit,p):null;if(cell&&boardCellMode==='select'){const initial=new Set(boardCellSelection.picked),key=PS.cellKey(cell.r,cell.c);if(initial.has(key))boardCellSelection.picked.delete(key);else boardCellSelection.picked.add(key);boardCellSelection.anchor=cell;PS.setLastCell(hit,cell);gesture={kind:'cell-select',id:e.pointerId,startCell:cell,endCell:cell,initialPicked:initial,objId:hit.id};refreshBoardCellTools()}else gesture={kind:'move',original:clone(hit),before:snapshot(),start:p,id:e.pointerId,editCell:cell&&boardCellMode==='edit'?cell:null,moved:false}}else if(e.pointerType==='touch')gesture={kind:'pan',id:e.pointerId,cx:e.clientX,cy:e.clientY,sx:scroll.scrollLeft,sy:scroll.scrollTop}}}
@@ -272,14 +307,19 @@ canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.pointerType==='mous
  if(gesture)canvas.setPointerCapture(e.pointerId);draw();
 });
 canvas.addEventListener('pointermove',e=>{const p=point(e);if(!gesture){if(tool==='select'){const o=object(),h=handle(o,p);canvas.style.cursor=h==='rotate'?'grab':h==='nw'||h==='se'?'nwse-resize':h?'nesw-resize':hitObject(p)?'move':'default'}return}if(gesture.id!==e.pointerId)return;
- const g=gesture;if(g.kind==='cell-select'){const o=object();if(!o||o.id!==g.objId)return;const d=PS.tableDims(o),q=local(o,p.x,p.y),cell={r:clamp(Math.floor(q.y/o.h*d.nr),0,d.nr-1),c:clamp(Math.floor(q.x/o.w*d.nc),0,d.nc-1)};if(cell.r!==g.endCell.r||cell.c!==g.endCell.c){g.endCell=cell;boardCellSelection.picked=PS.addCellRange(g.initialPicked,g.startCell,cell);refreshBoardCellTools();draw()}return}if(g.kind==='pan'){scroll.scrollLeft=g.sx+g.cx-e.clientX;scroll.scrollTop=g.sy+g.cy-e.clientY;return}
+ const g=gesture;if(g.kind==='tap'){if(Math.hypot(e.clientX-g.cx,e.clientY-g.cy)>9)g.moved=true;return}if(g.kind==='cell-select'){const o=object();if(!o||o.id!==g.objId)return;const d=PS.tableDims(o),q=local(o,p.x,p.y),cell={r:clamp(Math.floor(q.y/o.h*d.nr),0,d.nr-1),c:clamp(Math.floor(q.x/o.w*d.nc),0,d.nc-1)};if(cell.r!==g.endCell.r||cell.c!==g.endCell.c){g.endCell=cell;boardCellSelection.picked=PS.addCellRange(g.initialPicked,g.startCell,cell);refreshBoardCellTools();draw()}return}if(g.kind==='pan'){scroll.scrollLeft=g.sx+g.cx-e.clientX;scroll.scrollTop=g.sy+g.cy-e.clientY;return}
  if(g.kind==='draw'){if(tool==='pen'||tool==='highlight'){const last=g.points[g.points.length-1];if(Math.hypot(p.x-last.x,p.y-last.y)>.6)g.points.push(p);if(g.points.length>5000)g.points=g.points.filter((_,i)=>i%2===0)}else g.points=[g.start,p];draft=drawFrom(g.points,tool)}
  else{const o=object(),a=g.original;if(!o)return;if(g.kind==='move'){if(g.editCell&&!g.moved&&Math.hypot(p.x-g.start.x,p.y-g.start.y)<4/viewScale)return;g.moved=true;o.x=a.x+p.x-g.start.x;o.y=a.y+p.y-g.start.y}
- else if(g.kind==='rotate'){let center={x:a.x+a.w/2,y:a.y+a.h/2};const initial=Math.atan2(g.start.y-center.y,g.start.x-center.x),next=Math.atan2(p.y-center.y,p.x-center.x);o.rotation=Math.round((a.rotation||0)+(next-initial)*180/Math.PI)}
+ else if(g.kind==='rotate'){let center={x:a.x+a.w/2,y:a.y+a.h/2};const initial=Math.atan2(g.start.y-center.y,g.start.x-center.x),next=Math.atan2(p.y-center.y,p.x-center.x);o.rotation=rotationDegree((a.rotation||0)+(next-initial)*180/Math.PI);setVal('rotation',rotationDegree(o.rotation))}
  else{const q=local(a,p.x,p.y),start=local(a,g.start.x,g.start.y),dx=q.x-start.x,dy=q.y-start.y;let l=0,t=0,r=a.w,b=a.h;if(g.kind.includes('w'))l=Math.min(a.w-8,dx);else r=Math.max(8,a.w+dx);if(g.kind.includes('n'))t=Math.min(a.h-8,dy);else b=Math.max(8,a.h+dy);const mid=transform(a,(l+r)/2,(t+b)/2);o.w=r-l;o.h=b-t;o.x=mid.x-o.w/2;o.y=mid.y-o.h/2}
  }draw()
 });
-function endPointer(e,cancel=false){if(!gesture||gesture.id!==e.pointerId)return;const g=gesture;gesture=null;if(viewportDeferred)scheduleViewportLayout();if(g.kind==='cell-select'){if(cancel&&boardCellSelection)boardCellSelection.picked=g.initialPicked;refreshBoardCellTools();draw();return}if(g.kind==='pan'){canvas.style.cursor=tool==='pan'?'grab':'default';draw();return}if(cancel){state=g.before;draft=null;changed();return}if(g.kind==='move'&&g.editCell&&!g.moved){beginCellEdit(object(),g.editCell);return}if(g.kind==='draw'){if(draft){const moved=g.points.length>1;if(moved||['pen','highlight'].includes(tool)){record(g.before);page().objects.push(draft);draft=null;changed();}else{draft=null;draw()}}}else if(JSON.stringify(g.before)!==JSON.stringify(state)){record(g.before);changed()}else draw()}
+function endPointer(e,cancel=false){if(!gesture||gesture.id!==e.pointerId)return;const g=gesture;gesture=null;if(viewportDeferred)scheduleViewportLayout();if(g.kind==='tap'){
+ if(!cancel&&!g.moved&&tool===g.tool){
+  if(tool==='erase'){const o=hitObject(g.start);if(o){record();page().objects=page().objects.filter(x=>x.id!==o.id);selected=null;changed()}}
+  else placeText(g.tool,g.start);
+ }return;
+ }if(g.kind==='cell-select'){if(cancel&&boardCellSelection)boardCellSelection.picked=g.initialPicked;refreshBoardCellTools();draw();return}if(g.kind==='pan'){canvas.style.cursor=tool==='pan'?'grab':'default';draw();return}if(cancel){state=g.before;draft=null;changed();return}if(g.kind==='move'&&g.editCell&&!g.moved){beginCellEdit(object(),g.editCell);return}if(g.kind==='draw'){if(draft){const moved=g.points.length>1;if(moved||['pen','highlight'].includes(tool)){record(g.before);page().objects.push(draft);draft=null;changed();}else{draft=null;draw()}}}else if(JSON.stringify(g.before)!==JSON.stringify(state)){record(g.before);changed()}else draw()}
 canvas.addEventListener('pointerup',e=>endPointer(e));canvas.addEventListener('pointercancel',e=>endPointer(e,true));canvas.addEventListener('dblclick',e=>{if(tool==='select'){const o=hitObject(point(e));if(hasText(o)){selectObject(o);beginEdit(o)}else if(o?.type==='chart'){selectObject(o);openStructureDesigner('chart',o)}else if(o?.type==='table'&&PS.tableCellAt(o,point(e))){selectObject(o);beginCellEdit(o,PS.tableCellAt(o,point(e)))}}});
 function findStructureSpace(p,w,h,preferredY){
   const xmax=Math.max(0,p.w-w),ymax=Math.max(0,p.h-h),pref=clamp(preferredY,0,ymax),center=xmax/2;
@@ -445,11 +485,166 @@ $('deletePage').onclick=()=>{if(state.pages.length<2)return;if(!confirm('Delete 
 function movePage(dir){let i=state.index,j=i+dir;if(j<0||j>=state.pages.length)return;finishEdit();record();[state.pages[i],state.pages[j]]=[state.pages[j],state.pages[i]];state.index=j;refreshAll();scheduleSave()}
 $('moveUp').onclick=()=>movePage(-1);$('moveDown').onclick=()=>movePage(1);$('prevPage').onclick=()=>switchPage(state.index-1);$('nextPage').onclick=()=>switchPage(state.index+1);
 function changeZoom(percent){
- if(gesture)return;zoomPercent=normalizeZoom(percent);layout();scheduleViewSave()
+ if(gesture||pinchMode)return;
+ flushGestureZoom();trackpadTarget=null;zoomPercent=normalizeZoom(percent);layout();scheduleViewSave()
 }
 $('zoomIn').onclick=()=>changeZoom(zoomPercent+ZOOM_STEP);
 $('zoomOut').onclick=()=>changeZoom(zoomPercent-ZOOM_STEP);
 $('fit').onclick=()=>{changeZoom(100);scroll.scrollLeft=0};
+
+// PDF-only zoom: keep the page point between the fingers under their
+// midpoint, rather than scaling the whole website or moving the toolbar.
+const touchPoints=new Map();
+let pinchMode=false,pinch=null,touchSelection=null,marginPan=null,ignoreClickUntil=0;
+let zoomFrame=0,pendingZoom=null,trackpadTarget=null,safariPinch=null;
+function pageAnchor(x,y){
+ const r=canvas.getBoundingClientRect();
+ return {u:(x-r.left)/Math.max(1,r.width),v:(y-r.top)/Math.max(1,r.height),doc:activeId,page:page().id};
+}
+function applyGestureZoom(z){
+ if(!z||!ready||z.anchor.doc!==activeId||z.anchor.page!==page().id)return;
+ const next=normalizeZoom(z.percent);
+ if(next!==zoomPercent){zoomPercent=next;layout()}
+ const r=canvas.getBoundingClientRect();
+ scroll.scrollLeft+=r.left+r.width*z.anchor.u-z.x;
+ scroll.scrollTop+=r.top+r.height*z.anchor.v-z.y;
+ scheduleViewSave();
+}
+function queueGestureZoom(percent,x,y,anchor){
+ pendingZoom={percent,x,y,anchor};
+ if(!zoomFrame)zoomFrame=requestAnimationFrame(()=>{
+  zoomFrame=0;const z=pendingZoom;pendingZoom=null;applyGestureZoom(z);
+ });
+}
+function flushGestureZoom(){
+ if(zoomFrame)cancelAnimationFrame(zoomFrame);
+ zoomFrame=0;const z=pendingZoom;pendingZoom=null;applyGestureZoom(z);
+}
+function dropGestureZoom(){
+ if(zoomFrame)cancelAnimationFrame(zoomFrame);
+ zoomFrame=0;pendingZoom=null;trackpadTarget=null;safariPinch=null;
+}
+function captureTouch(id){try{scroll.setPointerCapture(id)}catch{}}
+function stopTouchEdit(){
+ // A partially moved object, draft stroke or cell selection belongs to the
+ // interrupted one-finger action, not the two-finger zoom.
+ const g=gesture;gesture=null;draft=null;marginPan=null;
+ if(g?.before&&g.kind!=='draw'){
+  state=g.before;scheduleSave();
+ }
+ if(touchSelection&&!edit&&touchSelection.doc===activeId&&touchSelection.page===page().id){
+  selected=touchSelection.selected;cellContextId=touchSelection.cellContextId;
+  boardCellSelection=touchSelection.cells;boardCellMode=touchSelection.mode;
+  boardCellCopyKind=touchSelection.copyKind;
+ }
+ canvas.style.cursor=tool==='pan'?'grab':tool==='select'?'default':tool==='text'?'text':tool==='erase'?'not-allowed':'crosshair';
+ syncInspector();draw();
+}
+function pinchPair(ids){
+ const a=touchPoints.get(ids[0]),b=touchPoints.get(ids[1]);
+ if(!a||!b)return null;
+ return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+}
+function beginPinch(){
+ flushGestureZoom();trackpadTarget=null;
+ const ids=Array.from(touchPoints.keys()).slice(0,2),p=pinchPair(ids);
+ if(p)pinch={ids,distance:Math.max(8,p.distance),percent:zoomPercent,anchor:pageAnchor(p.x,p.y)};
+}
+function consumeTouch(e){if(e.cancelable)e.preventDefault();e.stopPropagation()}
+scroll.addEventListener('pointerdown',e=>{
+ if(e.pointerType!=='touch'){if(!pinchMode)ignoreClickUntil=0;return}
+ if(!ready)return;
+ if(!touchPoints.size){
+  ignoreClickUntil=0;flushGestureZoom();trackpadTarget=null;
+  touchSelection={doc:activeId,page:page().id,selected,cellContextId,cells:boardCellSelection?clone(boardCellSelection):null,mode:boardCellMode,copyKind:boardCellCopyKind};
+ }
+ touchPoints.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(touchPoints.size>=2||pinchMode){
+  if(!pinchMode){
+   pinchMode=true;stopTouchEdit();beginPinch();
+   for(const id of touchPoints.keys())captureTouch(id);
+  }else{
+   captureTouch(e.pointerId);if(!pinch&&touchPoints.size>=2)beginPinch();
+  }
+  consumeTouch(e);return;
+ }
+ // The page canvas already handles single-finger editing and pan. In the
+ // surrounding workspace, keep single-finger scrolling working too.
+ if(e.target===scroll||e.target===wrap){
+  marginPan={id:e.pointerId,x:e.clientX,y:e.clientY,left:scroll.scrollLeft,top:scroll.scrollTop};
+  captureTouch(e.pointerId);if(e.cancelable)e.preventDefault();
+ }
+},{capture:true});
+scroll.addEventListener('pointermove',e=>{
+ if(!touchPoints.has(e.pointerId))return;
+ touchPoints.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pinchMode){
+  if(pinch){const p=pinchPair(pinch.ids);if(p)queueGestureZoom(pinch.percent*p.distance/pinch.distance,p.x,p.y,pinch.anchor)}
+  consumeTouch(e);return;
+ }
+ if(marginPan?.id===e.pointerId){
+  scroll.scrollLeft=marginPan.left+marginPan.x-e.clientX;
+  scroll.scrollTop=marginPan.top+marginPan.y-e.clientY;
+  consumeTouch(e);
+ }
+},{capture:true});
+function endTouch(e){
+ if(!touchPoints.has(e.pointerId))return;
+ if(pinchMode){
+  flushGestureZoom();touchPoints.delete(e.pointerId);
+  // If a third finger remains, establish a new pair without a zoom jump.
+  if(pinch?.ids.includes(e.pointerId)){pinch=null;if(touchPoints.size>=2)beginPinch()}
+  if(!touchPoints.size){
+   pinchMode=false;pinch=null;touchSelection=null;ignoreClickUntil=performance.now()+450;
+   scheduleViewSave();if(viewportDeferred)scheduleViewportLayout();
+  }
+  consumeTouch(e);return;
+ }
+ touchPoints.delete(e.pointerId);touchSelection=null;
+ if(marginPan?.id===e.pointerId){marginPan=null;scheduleViewSave();consumeTouch(e)}
+}
+scroll.addEventListener('pointerup',endTouch,true);
+scroll.addEventListener('pointercancel',endTouch,true);
+// Also clean up uncaptured touches that finish outside the viewport.
+window.addEventListener('pointerup',endTouch);
+window.addEventListener('pointercancel',endTouch);
+// A lifted finger must never generate a delayed click on the delete button
+// or a double-click that would open the text/table editor.
+for(const type of ['click','dblclick'])scroll.addEventListener(type,e=>{
+ if(pinchMode||(e.detail!==0&&performance.now()<ignoreClickUntil)){e.preventDefault();e.stopImmediatePropagation()}
+},true);
+window.addEventListener('blur',()=>{
+ if(pinchMode){flushGestureZoom();ignoreClickUntil=performance.now()+450}
+ else if(gesture&&touchPoints.size){stopTouchEdit()}
+ touchPoints.clear();pinchMode=false;pinch=null;touchSelection=null;marginPan=null;
+ dropGestureZoom();if(viewportDeferred)scheduleViewportLayout();
+});
+// Precision touchpads in Chrome/Edge/Firefox send Ctrl+wheel for pinches.
+// Ordinary wheel/trackpad scrolling remains unchanged.
+scroll.addEventListener('wheel',e=>{
+ if(!e.ctrlKey)return;
+ if(e.cancelable)e.preventDefault();
+ if(!ready||gesture||pinchMode||safariPinch)return;
+ const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?scroll.clientHeight:1);
+ const previous=trackpadTarget&&Math.abs(trackpadTarget-zoomPercent)<1?trackpadTarget:(pendingZoom?.percent??zoomPercent);
+ trackpadTarget=clamp(previous*Math.exp(-delta*.01),ZOOM_MIN,ZOOM_MAX);
+ queueGestureZoom(trackpadTarget,e.clientX,e.clientY,pageAnchor(e.clientX,e.clientY));
+},{passive:false});
+// Safari on a Mac exposes the equivalent trackpad gesture via GestureEvent.
+scroll.addEventListener('gesturestart',e=>{
+ e.preventDefault();if(!ready||gesture||pinchMode||touchPoints.size)return;
+ flushGestureZoom();trackpadTarget=null;
+ const r=scroll.getBoundingClientRect(),x=e.clientX??r.left+r.width/2,y=e.clientY??r.top+r.height/2;
+ safariPinch={percent:zoomPercent,anchor:pageAnchor(x,y),x,y};
+},{passive:false});
+scroll.addEventListener('gesturechange',e=>{
+ e.preventDefault();if(!safariPinch||pinchMode)return;
+ const p=safariPinch;queueGestureZoom(p.percent*e.scale,e.clientX??p.x,e.clientY??p.y,p.anchor);
+},{passive:false});
+scroll.addEventListener('gestureend',e=>{
+ e.preventDefault();if(safariPinch){flushGestureZoom();safariPinch=null}
+},{passive:false});
+
 
 $('download').onclick=()=>{finishEdit();$('exportDialog').returnValue='';$('exportDialog').showModal()};
 $('exportDialog').addEventListener('close',async()=>{if($('exportDialog').returnValue!=='export')return;const list=$('exportRange').value==='current'?[page()]:state.pages;const quality=num($('exportQuality').value,3);busy('Creating PDF…');try{const pages=[];for(let i=0;i<list.length;i++){const p=list[i];$('busyDetail').textContent='Rendering page '+(i+1)+' of '+list.length;await waitImages(p);const scale=Math.min(quality,4096/Math.max(p.w,p.h),Math.sqrt(12000000/(p.w*p.h)));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(p.w*scale));c.height=Math.max(1,Math.round(p.h*scale));const g=c.getContext('2d',{alpha:false});g.scale(c.width/p.w,c.height/p.h);drawPage(g,p);pages.push({w:p.w,h:p.h,pxW:c.width,pxH:c.height,data:c.toDataURL('image/jpeg',.97)});c.width=c.height=1;await new Promise(r=>setTimeout(r,0))}download(PaperworkPDF.makePdf(pages),safeName()+'.pdf');toast('PDF downloaded')}catch(e){console.error(e);toast('Unable to export PDF: '+e.message)}finally{clearBusy()}});

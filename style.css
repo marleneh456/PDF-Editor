@@ -144,3 +144,19 @@
 #toolHint{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .page-location,.zoom{flex-shrink:0}
 .zoom #zoomLabel{min-width:44px;font-variant-numeric:tabular-nums}
+
+/* Pinch gestures are handled inside the PDF viewport, not by browser page zoom. */
+.canvas-scroll{touch-action:none}
+.canvas-wrap canvas{touch-action:none}
+
+/* The live angle is an upright, non-interactive editor-only label. */
+.canvas-wrap .object-rotation-degree{
+ position:absolute;z-index:7;transform:translate(-50%,-50%);
+ width:48px;height:24px;max-width:100%;max-height:100%;
+ display:flex;align-items:center;justify-content:center;overflow:hidden;
+ border:1px solid #218362;border-radius:6px;background:#fff;color:#184d3b;
+ font:700 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+ box-shadow:0 1px 4px #263d3220;pointer-events:none;user-select:none;
+}
+.canvas-wrap .object-rotation-degree[hidden]{display:none!important}
+@media(max-width:720px){.canvas-wrap .object-rotation-degree{width:50px;height:26px;font-size:13px}}

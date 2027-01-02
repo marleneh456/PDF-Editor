@@ -160,3 +160,8 @@
 }
 .canvas-wrap .object-rotation-degree[hidden]{display:none!important}
 @media(max-width:720px){.canvas-wrap .object-rotation-degree{width:50px;height:26px;font-size:13px}}
+
+/* Laptop Pages drawer behaves like the existing phone drawer.
+   Opening it overlays the page rather than resizing the zoom viewport. */
+.sidebar{display:none;position:absolute;inset:0 auto 0 0;z-index:10;box-shadow:var(--shadow)}
+.sidebar.open{display:flex}

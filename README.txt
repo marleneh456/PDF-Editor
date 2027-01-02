@@ -31,6 +31,10 @@ PHONE / TABLET
   particularly iPhone, so hosting the files is recommended on mobile.
 
 PAGES AND BACKGROUNDS
+- On both laptop and phone, Pages in the toolbar opens or closes the
+  page drawer. It starts closed and stays over the workspace so opening
+  it does not change the page zoom. Select a thumbnail to switch pages
+  and close the drawer.
 - Page setup: Letter, A4, Legal, A5, square, custom size and orientation.
 - Blank, lined, grid, dot-grid, wide-ruled and music staff paper.
 - Choose a paper color; use an image as the current page or as a new page.
